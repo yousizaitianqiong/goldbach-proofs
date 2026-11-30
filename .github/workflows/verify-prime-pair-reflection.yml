@@ -1,0 +1,74 @@
+name: Verify PrimePairReflection for upstream PR 6845
+on:
+  push:
+    branches: [verify/prime-pair-reflection-6845]
+permissions:
+  contents: read
+jobs:
+  lean:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      LEAN_NUM_THREADS: 2
+      CANDIDATE: 49a0377f746f8539c1505580726274a310293c7d
+    steps:
+      - name: Check out the exact upstream PR revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 49a0377f746f8539c1505580726274a310293c7d
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lean/lean-toolchain
+            /lean/lakefile.toml
+            /lean/lake-manifest.json
+            /lean/Conjectures/Goldbach/PrimePairReflection.lean
+            /lean/Conjectures/Goldbach/RepresentationWeightBridge.lean
+            /research/notes/prime-pair-reflection.md
+            /tools/goldbach.py
+            /.agents/skills/goldbach-lean-tools/scripts/verify_tool.py
+      - name: Verify proof sources and install the pinned Lean release
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(tr -d '\r\n' < lean/lean-toolchain)" = 'leanprover/lean4:v4.36.0'
+          sha256sum -c <<'SUMS'
+          d5b7951385873aa9a1c02862cb2ce966c08135c52fab05b00e8c99b98f0b9c11  lean/Conjectures/Goldbach/PrimePairReflection.lean
+          be7a5cee450d1b2b069933ff9ab1edf29d38730f3c0aeefa36c4b1d198f351c0  research/notes/prime-pair-reflection.md
+          SUMS
+          df -h .
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" 'https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst'
+          printf '%s  %s\n' '2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb' "$RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/lean.tar.zst"
+          printf '%s\n' "$RUNNER_TEMP/lean-4.36.0-linux/bin" >> "$GITHUB_PATH"
+      - name: Restore Mathlib for the two proof imports
+        working-directory: lean
+        run: |
+          set -euo pipefail
+          lean --version
+          lake exe cache get Mathlib.Algebra.BigOperators.Group.Finset.Basic Mathlib.Data.Nat.Prime.Basic
+          test "$(git -C .lake/packages/mathlib rev-parse HEAD)" = 'fc4f59e577feb1a4956671bc04ac18aaaf8cd842'
+      - name: Run the project's guard, build, axiom check and import smoke test
+        run: python3 .agents/skills/goldbach-lean-tools/scripts/verify_tool.py Conjectures.Goldbach.PrimePairReflection --smoke
+      - name: Build the existing prime-weight convolution module
+        working-directory: lean
+        run: |
+          set -euo pipefail
+          lake exe cache get Mathlib
+          lake build Conjectures.Goldbach.RepresentationWeightBridge
+      - name: Compile the published examples, parity cases and axiom probes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          doc = Path('research/notes/prime-pair-reflection.md').read_text(encoding='utf-8')
+          block = doc.split('```lean\n', 1)[1].split('```', 1)[0]
+          extra = '\n#print axioms Conjectures.Goldbach.PrimePairReflection_aux.sum_by_smaller_summand\n#print axioms Conjectures.Goldbach.PrimePairReflection\n#print axioms Conjectures.Goldbach.PrimePairReflection_aux.odd_card_iff\n\nexample : [0, 1, 2, 4, 5, 8, 10, 26].map (fun n => (summands Nat.Prime n).card) =\n    [0, 0, 0, 1, 2, 2, 3, 5] := by decide\n\nexample : (∑ p ∈ summands Nat.Prime 10, p) = 15 := by decide\n\nexample : (∑ p ∈ (summands Nat.Prime 10).filter (fun p => p < 10 - p), (p + (10 - p))) = 10 := by decide\n'
+          data = (block + extra).encode('utf-8')
+          assert hashlib.sha256(data).hexdigest() == '03dc598540c4b3c0004e8ec758d31ac9fcb31e58b11037019c7f5e8054599805'
+          Path('Examples.lean').write_bytes(data)
+          PY
+          cd lean
+          lake env lean ../Examples.lean
