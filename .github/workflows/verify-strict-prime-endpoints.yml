@@ -1,0 +1,77 @@
+name: Verify strict prime sum endpoint criteria
+on:
+  push:
+    branches: [verify/strict-sum-endpoints]
+permissions:
+  contents: read
+jobs:
+  lean:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      LEAN_NUM_THREADS: 2
+      CANDIDATE: 3a273ecfc83f5f827733cfedddd5be590232fb5e
+    steps:
+      - name: Check out the exact proof and documentation
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3a273ecfc83f5f827733cfedddd5be590232fb5e
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lean/lean-toolchain
+            /lean/lakefile.toml
+            /lean/lake-manifest.json
+            /lean/Conjectures/Goldbach/StrictSumEndpointCriterion.lean
+            /research/notes/strict-sum-endpoint-criterion.md
+            /tools/goldbach.py
+            /.agents/skills/goldbach-lean-tools/scripts/verify_tool.py
+      - name: Check source hashes and install Lean 4.36.0
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(tr -d '\r\n' < lean/lean-toolchain)" = 'leanprover/lean4:v4.36.0'
+          sha256sum -c <<'SUMS'
+          4559619dd0d096210fadb0919b16afa2f9d079002a16ee7f3b196ff816ebe584  lean/Conjectures/Goldbach/StrictSumEndpointCriterion.lean
+          2cc352b8004c55c0e7cf9b66734a3a97a8759ea369bb96e086545468c2d720ea  research/notes/strict-sum-endpoint-criterion.md
+          SUMS
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" 'https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst'
+          printf '%s  %s\n' '2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb' "$RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/lean.tar.zst"
+          printf '%s\n' "$RUNNER_TEMP/lean-4.36.0-linux/bin" >> "$GITHUB_PATH"
+      - name: Restore the locked Mathlib imports
+        working-directory: lean
+        run: |
+          set -euo pipefail
+          lean --version
+          lake exe cache get Mathlib.Analysis.Calculus.Deriv.MeanValue Mathlib.Analysis.Complex.ExponentialBounds Mathlib.Analysis.SpecialFunctions.Log.Deriv Mathlib.Analysis.SpecialFunctions.Sqrt Mathlib.Data.Nat.Prime.Basic Mathlib.Tactic.FieldSimp Mathlib.Tactic.Linarith Mathlib.Tactic.Ring
+          test "$(git -C .lake/packages/mathlib rev-parse HEAD)" = 'fc4f59e577feb1a4956671bc04ac18aaaf8cd842'
+      - name: Run the project guard, build, axiom audit and import smoke test
+        run: python3 .agents/skills/goldbach-lean-tools/scripts/verify_tool.py Conjectures.Goldbach.StrictSumEndpointCriterion --smoke
+      - name: Compile the published examples and check all six exported theorems
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import re
+          import subprocess
+          from pathlib import Path
+
+          module = 'Conjectures.Goldbach.StrictSumEndpointCriterion'
+          aux = module + '_aux.'
+          theorems = [aux + 'cells_iff', aux + 'support_iff', module, aux + 'logEnvelope_regular', aux + 'sqrtEnvelope_regular', aux + 'mertens_intervals_iff']
+          doc = Path('research/notes/strict-sum-endpoint-criterion.md').read_text(encoding='utf-8')
+          [examples] = re.findall(r'^```lean\n(.*?)^```', doc, re.MULTILINE | re.DOTALL)
+          source = (examples + '\n' + ''.join('#print axioms ' + name + '\n' for name in theorems)).encode('utf-8')
+          assert hashlib.sha256(source).hexdigest() == '106ff38aba0d362c366ffee3de24485e3cfad2c36ae451909f2695d84317e729'
+          Path('Examples.lean').write_bytes(source)
+          result = subprocess.run(['lake', 'env', 'lean', '../Examples.lean'], cwd='lean', text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+          print(result.stdout, flush=True)
+          result.check_returncode()
+          expected = {'propext', 'Classical.choice', 'Quot.sound'}
+          for name in theorems:
+              audit = re.search("'" + re.escape(name) + r"' depends on axioms:\s*\[([^\]]+)\]", result.stdout)
+              assert audit and {word.strip() for word in audit[1].split(',')} == expected, name
+          print(f'Verified both published examples and {len(theorems)} axiom lists on 3a273ecfc83f5f827733cfedddd5be590232fb5e')
+          PY
