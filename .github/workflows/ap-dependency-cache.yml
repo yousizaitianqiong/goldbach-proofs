@@ -1,0 +1,75 @@
+name: Build the public GmUnsmoothPsiAp import closure
+on:
+  push:
+    branches: [verify/ap-dependency-cache]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'yousizaitianqiong/goldbach-proofs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      LEAN_NUM_THREADS: '2'
+      MATHLIB_NO_CACHE_ON_UPDATE: '1'
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - name: Check out verification scripts
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check out the fixed upstream inputs
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: CGandGameEngineLearner/goldbach-proofs
+          ref: e38d33760f9d2a94bf5e9a79c06dec0746f6a434
+          path: upstream
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lean/lean-toolchain
+            /lean/lakefile.toml
+            /lean/lake-manifest.json
+            /lean/Conjectures/Cuts/Task2cd45dcb6a324c35c44bc6fc.lean
+            /lean/Conjectures/Goldbach/ExplicitPsiSubTheta.lean
+            /lean/Conjectures/Goldbach/FiniteFixedNonunitMangoldt.lean
+            /lean/Conjectures/Goldbach/GmDirichletZeroCount.lean
+            /lean/Conjectures/Goldbach/GmPrimitiveEulerLoss.lean
+            /lean/Conjectures/Goldbach/GmSmoothedExplicitFormula.lean
+            /lean/Conjectures/Goldbach/GmSmoothingKernelMellin.lean
+            /lean/Conjectures/Goldbach/GmUnsmoothPsiAp.lean
+            /lean/Conjectures/Goldbach/RhSchoenfeldPsi.lean
+      - name: Verify public source bytes and restore the pinned toolchain and Mathlib
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C upstream rev-parse HEAD)" = e38d33760f9d2a94bf5e9a79c06dec0746f6a434
+          work="$RUNNER_TEMP/ap-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if [[ -d /mnt ]] && (( $(df -B1 --output=avail /mnt | tail -1) > $(df -B1 --output=avail "$RUNNER_TEMP" | tail -1) )); then
+            work="/mnt/ap-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            test ! -e "$work"
+            sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" "$work"
+          else
+            mkdir -m 0700 "$work"
+          fi
+          printf 'AP_WORK=%s\n' "$work" >> "$GITHUB_ENV"
+          python3 -I verify.py prepare "$work" upstream/lean
+          printf '%s\n' "$work/lean-4.36.0-linux/bin" >> "$GITHUB_PATH"
+      - name: Compile the nine public modules and import the packaged library
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I verify.py build "$AP_WORK" "$RUNNER_TEMP/ap-artifact"
+          cd "$RUNNER_TEMP/ap-artifact"
+          sha256sum --quiet --check SHA256SUMS
+      - name: Upload verified library and evidence
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gm-unsmooth-psi-ap-lean-4.36.0-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ap-artifact/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 6
