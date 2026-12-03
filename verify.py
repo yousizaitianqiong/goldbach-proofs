@@ -247,7 +247,7 @@ def build(work, artifact):
     probe_dir = work / 'consumer'
     probe_dir.mkdir()
     probe = probe_dir / 'Axioms.lean'
-    text = '\n'.join('import ' + name for name in ORDER) + '\n\nset_option pp.width 300\n' + '\n'.join('#print axioms ' + name for name in ORDER) + '\n'
+    text = '\n'.join('import ' + name for name in ORDER) + '\n\n' + '\n'.join('#print axioms ' + name for name in ORDER) + '\n'
     probe.write_bytes(text.encode())
     shutil.copyfile(probe, evidence/probe.name)
     resolution = lean_run(lean, ['--deps', probe.name], probe_dir, env, evidence/'resolution.log', traces)
