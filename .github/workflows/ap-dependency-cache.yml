@@ -1,14 +1,14 @@
-name: Build the public GmUnsmoothPsiAp import closure
+name: Verify joint use of the public GRH and Goldbach AP caches
 on:
   push:
     branches: [verify/ap-dependency-cache]
 permissions:
   contents: read
 jobs:
-  build:
+  consume:
     if: github.repository == 'yousizaitianqiong/goldbach-proofs'
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
+    timeout-minutes: 65
     env:
       LEAN_NUM_THREADS: '2'
       MATHLIB_NO_CACHE_ON_UPDATE: '1'
@@ -40,36 +40,58 @@ jobs:
             /lean/Conjectures/Goldbach/GmSmoothingKernelMellin.lean
             /lean/Conjectures/Goldbach/GmUnsmoothPsiAp.lean
             /lean/Conjectures/Goldbach/RhSchoenfeldPsi.lean
-      - name: Verify public source bytes and restore the pinned toolchain and Mathlib
+      - name: Initialize the isolated consumer work area
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C upstream rev-parse HEAD)" = e38d33760f9d2a94bf5e9a79c06dec0746f6a434
-          work="$RUNNER_TEMP/ap-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          work="$RUNNER_TEMP/joint-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           if [[ -d /mnt ]] && (( $(df -B1 --output=avail /mnt | tail -1) > $(df -B1 --output=avail "$RUNNER_TEMP" | tail -1) )); then
-            work="/mnt/ap-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            work="/mnt/joint-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
             test ! -e "$work"
             sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" "$work"
           else
             mkdir -m 0700 "$work"
           fi
-          printf 'AP_WORK=%s\n' "$work" >> "$GITHUB_ENV"
-          python3 -I verify.py prepare "$work" upstream/lean
-          printf '%s\n' "$work/lean-4.36.0-linux/bin" >> "$GITHUB_PATH"
-      - name: Compile the nine public modules and import the packaged library
+          report="$RUNNER_TEMP/joint-evidence"
+          python3 -I consume.py init "$work" "$report"
+          printf 'JOINT_WORK=%s\nJOINT_REPORT=%s\n' "$work" "$report" >> "$GITHUB_ENV"
+      - name: Restore pinned Lean and Mathlib
+        timeout-minutes: 10
         shell: bash
         run: |
           set -euo pipefail
-          python3 -I verify.py build "$AP_WORK" "$RUNNER_TEMP/ap-artifact"
-          cd "$RUNNER_TEMP/ap-artifact"
+          python3 -I consume.py prepare "$JOINT_WORK" "$JOINT_REPORT" upstream
+          printf '%s\n' "$JOINT_WORK/lean-4.36.0-linux/bin" >> "$GITHUB_PATH"
+      - name: Verify official GRH volumes and extract only the root library
+        timeout-minutes: 22
+        shell: bash
+        run: python3 -I consume.py grh "$JOINT_WORK" "$JOINT_REPORT" upstream
+      - name: Restore the verified AP cache or rebuild its fixed public modules
+        timeout-minutes: 32
+        shell: bash
+        run: python3 -I consume.py ap "$JOINT_WORK" "$JOINT_REPORT"
+      - name: Resolve and check the joint library with independent Lean probes
+        timeout-minutes: 24
+        shell: bash
+        run: python3 -I consume.py consume "$JOINT_WORK" "$JOINT_REPORT"
+      - name: Seal the short text receipt
+        if: ${{ always() && env.JOINT_REPORT != '' }}
+        id: seal
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I consume.py finalize "$JOINT_REPORT"
+          cd "$JOINT_REPORT"
           sha256sum --quiet --check SHA256SUMS
-      - name: Upload verified library and evidence
+      - name: Upload the public consumer receipt
+        if: ${{ always() && steps.seal.outcome == 'success' }}
         id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: gm-unsmooth-psi-ap-lean-4.36.0-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ap-artifact/
+          name: grh-ap-linux-consumer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/joint-evidence/
           retention-days: 7
           if-no-files-found: error
           compression-level: 6

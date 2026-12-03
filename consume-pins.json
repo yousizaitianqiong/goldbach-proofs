@@ -1,0 +1,48 @@
+{
+  "upstreamRepository": "CGandGameEngineLearner/goldbach-proofs",
+  "upstreamCommit": "e38d33760f9d2a94bf5e9a79c06dec0746f6a434",
+  "grhSource": "lean/Migrated/lsernau/grh-lean/grh_show_term/src",
+  "grhSourceTree": "8e5673083e5d0871e08976a3c06ea925e80ada3b",
+  "grhPublicSourceRoots": {
+    "Main.lean": "1adf4187a938510363cdb0dde0a6d628ff39c600",
+    "Statements.lean": "1cd1bce93344065936b2b392b23306254e0785ef"
+  },
+  "grhReleaseTag": "dep-lib-v1.3",
+  "grhReleaseCommit": "706179a4b1801f2d54a3fb915eeae3d0cdd041ea",
+  "grhReleaseId": 464761447,
+  "grhLibraryPrefix": "Migrated/lsernau/grh-lean/grh_show_term/.lake/build/lib/lean/",
+  "grhReleaseManifestSHA256": "3ed4c59f88af0efd1e789a3f9fe517b8e0dad0c74f039ad570f371dcf312a24d",
+  "grhVolumes": [
+    {"name": "goldbach-work-dep-lib-v1.3-part1.7z.001", "id": 817398983, "bytes": 1992294400, "sha256": "c1ec4f61600ce0ceff98a690dfc9bac28cdd3d7949711e6c4378fb0f6239713f"},
+    {"name": "goldbach-work-dep-lib-v1.3-part1.7z.002", "id": 817422430, "bytes": 1992294400, "sha256": "6429b2dd944992b2fac3adbf1592af93fad19320b9d6ab41cfc52cec25f0d422"},
+    {"name": "goldbach-work-dep-lib-v1.3-part1.7z.003", "id": 817440515, "bytes": 1992294400, "sha256": "e9b5a15d0aec4e615a23bd8249e784135d1cc5f67169659aaaa851c781e68c8a"},
+    {"name": "goldbach-work-dep-lib-v1.3-part1.7z.004", "id": 817456813, "bytes": 220824915, "sha256": "dc6f086fb28876c83b2a027e54e1342b699597a59716d757e76b2dc366f9512a"}
+  ],
+  "grhRoots": {
+    "Main.olean": "ee36fd4cf52ebfdd9aff80b12594b6afa15d002d6ed976cfc5458d12107c04be",
+    "Statements.olean": "203b6178789dcebe06fcc2aa0dcc3ec54bd4254dfbaf6d2ad5e4426be3dbced8"
+  },
+  "apArtifact": {
+    "repository": "yousizaitianqiong/goldbach-proofs",
+    "runId": 47092249362,
+    "jobId": 144203963618,
+    "artifactId": 15710964136,
+    "commit": "d681c009b766f580130bc6573429710efd54a6c2",
+    "bytes": 47011357,
+    "sha256": "7bf02376badc5136743f9b5518ebdac5c536227f3369fa2a76700ece63cff039",
+    "manifestSHA256": "bcd9f0cb3fe1752397aa99161cd2450be5d4da66d338a241c369a8caed8b2b2f",
+    "targetSHA256": "536d4b7526b3ef373ed05f9694bbc6910c1aac872f66260f3073009cee7f6168"
+  },
+  "fixedBuildScripts": {
+    "verify.py": "740b602ba8a8f4d0ef1f06658ebedb669ae2e0a6ddd1f1b107506500d115718d",
+    "inputs.json": "f2bd5cfb28a5c95f172e4ef444d79fd990dae29f46173f997397c81f87e2e39c"
+  },
+  "leanBinarySHA256": "db7f559d05795e7af52e42bc966c90240a39dcb9712161c54c97afa546e20c00",
+  "mathlibRootSHA256": "363d54c52d97d4862ef130b874519053f6f5da4095f1b825bf6d9cd8063ebee5",
+  "extractor": {
+    "url": "https://github.com/ip7z/7zip/releases/download/26.01/7z2601-linux-x64.tar.xz",
+    "bytes": 1572208,
+    "sha256": "8ea0fc8a135e7b848e80a4116fe22dff56c8c4518dde1f43cce67f4e340b437a"
+  },
+  "leanTimeoutSeconds": {"deps": 45, "types": 360, "grh-axioms": 600, "ap-axioms": 300}
+}
